@@ -1,0 +1,56 @@
+name: Publish
+
+#     git tag v0.1.4 && git push origin v0.1.4
+#
+# Publishes with a provenance statement. npm renders it on the package page and
+# links it to this repository, so the repository must stay public; the
+# attestation is what ties the tarball to this workflow and this commit.
+#
+# Requires the repository secret NPM_TOKEN. Without it the run fails at the
+# publish step and publishes nothing, which is the intended failure mode.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  # Required by `npm publish --provenance`: the attestation is signed from the
+  # workflow's OIDC token.
+  id-token: write
+
+jobs:
+  publish:
+    name: Build, verify and publish to npm
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      # An npm version is immutable, so a tag that disagrees with the packaged
+      # version has to fail here rather than after the upload.
+      - name: Check the tag matches the packaged version
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(node -p 'require("./package.json").version')"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} implies version ${tag}, but the package declares ${version}"
+            exit 1
+          fi
+          echo "releasing pitchapi ${version}"
+
+      - run: npm ci
+      - name: Generated types match the spec
+        run: npm run gen && git diff --exit-code -- src/generated
+      # prepublishOnly runs typecheck, tests, build, publint and attw.
+      - name: Publish
+        run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"

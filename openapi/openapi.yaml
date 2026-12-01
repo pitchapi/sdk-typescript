@@ -1,0 +1,2189 @@
+openapi: 3.1.0
+info:
+  title: PitchAPI
+  version: "1.0.0"
+  description: >
+    Football data API. Match results, shots, xG, lineups, momentum, events,
+    player stats, head-to-head, and advanced analytics derived from the
+    event feed.
+
+
+    Every response is wrapped in an envelope: successful responses carry a
+    `data` object, errors carry an `error` object with a stable `code`. All IDs
+    are opaque Feistel-encrypted strings (e.g. `m_4DP2fy`); no internal database
+    IDs are exposed.
+  contact:
+    name: PitchAPI
+    url: https://pitchapi.dev
+  license:
+    name: Proprietary
+
+servers:
+  - url: https://api.pitchapi.dev/v1
+    description: Production
+
+security:
+  - ApiKeyAuth: []
+
+tags:
+  - name: Date
+  - name: Matches
+  - name: Leagues
+  - name: Teams
+  - name: Players
+  - name: Webhooks
+  - name: Exports
+
+paths:
+  /date/{date}:
+    get:
+      tags: [Date]
+      operationId: getMatchesByDate
+      summary: All matches on a given day
+      parameters:
+        - $ref: '#/components/parameters/Date'
+        - $ref: '#/components/parameters/MatchStatus'
+      responses:
+        '200':
+          description: Matches for the day
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/DateMatches' }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}:
+    get:
+      tags: [Matches]
+      operationId: getMatch
+      summary: Match summary
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Match summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/Match' } }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/shots:
+    get:
+      tags: [Matches]
+      operationId: getMatchShots
+      summary: Every shot with pitch coordinates and xG
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Shots grouped by period
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/Shots' } }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/shots/{sid}:
+    get:
+      tags: [Matches]
+      operationId: getShot
+      summary: A single shot
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - $ref: '#/components/parameters/ShotId'
+      responses:
+        '200':
+          description: Shot detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/Shot' } }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/events:
+    get:
+      tags: [Matches]
+      operationId: getMatchEvents
+      summary: Match events (goals, cards, subs, ...)
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/Events' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/lineups:
+    get:
+      tags: [Matches]
+      operationId: getMatchLineups
+      summary: Starting lineups and substitutes
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Lineups
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/Lineups' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/momentum:
+    get:
+      tags: [Matches]
+      operationId: getMatchMomentum
+      summary: Possession-momentum timeline
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Momentum
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/Momentum' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/stats:
+    get:
+      tags: [Matches]
+      operationId: getMatchStats
+      summary: Team-level match statistics
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Team stats
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/MatchStats' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/players:
+    get:
+      tags: [Matches]
+      operationId: getMatchPlayers
+      summary: Per-player match stats
+      description: >
+        Stat groups share one shape across leagues. Leagues served without a
+        player rating carry none; for the few competitions where match
+        statistics are unavailable (Latvia's Virsliga, Venezuela's Primera
+        División) the lines are derived from the match events and stats the
+        events cannot reproduce (chances created, final-third passes) are
+        omitted rather than zero.
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Player stat lines
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/PlayerMatchStats' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/players/halves:
+    get:
+      tags: [Matches]
+      operationId: getMatchPlayerHalves
+      summary: Per-player stats for each half
+      description: >
+        Every player's stat line for the first and the second half. Each half's
+        `stats` has the shape of `/matches/{id}/players`, though not every stat
+        is available per half (the rating is match-level only). A player lists
+        only the halves they took part in. Extra time belongs to neither half,
+        and the halves need not add up exactly to `/matches/{id}/players`.
+        Returns `404 HALVES_UNAVAILABLE` for a match we hold without per-half
+        player stats.
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Player halves
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/MatchPlayerHalves' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/players/{pid}:
+    get:
+      tags: [Matches]
+      operationId: getMatchPlayer
+      summary: Individual player detail
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - $ref: '#/components/parameters/PlayerId'
+      responses:
+        '200':
+          description: Player detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/PlayerDetail' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/players/{pid}/halves:
+    get:
+      tags: [Matches]
+      operationId: getMatchPlayerHalf
+      summary: One player's stats for each half
+      description: >
+        The halves of one player, in the shape of an entry of
+        `/matches/{id}/players/halves`. `RESOURCE_NOT_FOUND` for a player who
+        took no part in a match that has halves; `HALVES_UNAVAILABLE` for a
+        match that has none.
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - $ref: '#/components/parameters/PlayerId'
+      responses:
+        '200':
+          description: Player halves
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/PlayerHalfDetail' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/players/{pid}/shots:
+    get:
+      tags: [Matches]
+      operationId: getMatchPlayerShots
+      summary: A single player's shots
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - $ref: '#/components/parameters/PlayerId'
+      responses:
+        '200':
+          description: Player shots
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/PlayerShots' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/h2h:
+    get:
+      tags: [Matches]
+      operationId: getMatchH2H
+      summary: Head-to-head history
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Head-to-head
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/H2H' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/advanced:
+    get:
+      tags: [Matches]
+      operationId: getMatchAdvanced
+      summary: Advanced team analytics (PPDA, field tilt, xG timeline)
+      description: >
+        Returns `404 ANALYTICS_UNAVAILABLE` for a match whose analytics have not
+        been computed.
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Advanced team rollups
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/AdvancedTeams' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/advanced/network:
+    get:
+      tags: [Matches]
+      operationId: getMatchAdvancedNetwork
+      summary: Pass networks
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Pass networks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/AdvancedNetworks' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/advanced/players:
+    get:
+      tags: [Matches]
+      operationId: getMatchAdvancedPlayers
+      summary: Player-level advanced rollups
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Advanced player rollups
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/AdvancedPlayers' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/advanced/players/{pid}:
+    get:
+      tags: [Matches]
+      operationId: getMatchAdvancedPlayer
+      summary: One player's advanced rollup
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - $ref: '#/components/parameters/PlayerId'
+      responses:
+        '200':
+          description: Advanced player rollup
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/AdvancedPlayerStat' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/heatmaps:
+    get:
+      tags: [Matches]
+      operationId: getMatchHeatmaps
+      summary: Binned activity grids per team and player
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - name: frame
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [acting_ltr, home_ltr]
+            default: acting_ltr
+          description: >-
+            Orientation to serve the cells in. `acting_ltr` (the default) gives
+            every team its own attacking frame, which is what makes a player
+            comparable across home and away fixtures. `home_ltr` puts both teams
+            on one pitch — the home side attacking cell_x 15, the away side 0 —
+            which is what a match view needs. The server applies the turn, so
+            there is nothing to mirror client-side.
+      responses:
+        '200':
+          description: Heatmaps
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/MatchHeatmaps' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /leagues:
+    get:
+      tags: [Leagues]
+      operationId: listLeagues
+      summary: All leagues
+      responses:
+        '200':
+          description: League list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [leagues]
+                    properties:
+                      leagues:
+                        type: array
+                        items: { $ref: '#/components/schemas/LeagueSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /leagues/{id}:
+    get:
+      tags: [Leagues]
+      operationId: getLeague
+      summary: League detail
+      parameters: [{ $ref: '#/components/parameters/LeagueId' }]
+      responses:
+        '200':
+          description: League detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/League' } }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /leagues/{id}/matches:
+    get:
+      tags: [Leagues]
+      operationId: getLeagueMatches
+      summary: Matches in a league season
+      parameters:
+        - $ref: '#/components/parameters/LeagueId'
+        - name: season
+          in: query
+          required: false
+          description: >
+            Season selector — `2025/2026` for a fall-spring league, `2026` for a
+            calendar-year one. Omitted, the latest season with data is used.
+            The free plan reads the current season and the one before it; an
+            older season answers 403 `PLAN_UPGRADE_REQUIRED` for a free key and
+            is served on Pro and Data.
+          schema: { type: string }
+        - $ref: '#/components/parameters/MatchStatus'
+      responses:
+        '200':
+          description: League matches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/LeagueMatches' } }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /teams/{id}:
+    get:
+      tags: [Teams]
+      operationId: getTeam
+      summary: Team profile
+      parameters: [{ $ref: '#/components/parameters/TeamId' }]
+      responses:
+        '200':
+          description: Team profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/Team' } }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /players/{id}:
+    get:
+      tags: [Players]
+      operationId: getPlayer
+      summary: Player profile
+      parameters: [{ $ref: '#/components/parameters/PlayerProfileId' }]
+      responses:
+        '200':
+          description: Player profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/PlayerProfile' } }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/live:
+    get:
+      tags: [Matches]
+      operationId: getMatchLive
+      summary: Live snapshot of a match in progress
+      description: |
+        The clock, running score, both team sheets, the current XI after
+        substitutions and red cards, events, team stats, each half's team stats
+        and each player's stat line so far.
+
+        Outside the live window the stored match is returned with `live: false`.
+        When fresh data cannot be fetched the last snapshot is served with
+        `stale: true` rather than an error. `fetched_at` and `age_seconds` date
+        the snapshot; nothing is written to the database.
+
+        Poll one match no faster than every 10 seconds. This route has its own
+        allowance of 60 requests a minute per key, separate from the shared
+        ceiling; when it is used up the answer is `429` with `Retry-After`.
+      parameters: [{ $ref: '#/components/parameters/MatchId' }]
+      responses:
+        '200':
+          description: Live snapshot
+          headers:
+            Cache-Control:
+              description: Always `no-store`; the snapshot is cached server-side.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/LiveSnapshot' } }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /matches/{id}/live/stream:
+    get:
+      tags: [Matches]
+      operationId: streamMatchLive
+      summary: Live snapshots of a match, pushed as Server-Sent Events
+      description: |
+        Pro plan. The same document as `GET /v1/matches/{id}/live`, pushed as
+        `text/event-stream` whenever it changes instead of polled.
+
+        The first frame is the current snapshot; every later `snapshot` event
+        carries the complete document again rather than a delta, so a client
+        that misses one frame loses nothing. An `end` event is sent when the
+        match reaches a final state (`finished`, `postponed`, `canceled`,
+        `awarded`) and the server then closes the response. A comment line
+        (`: keepalive`) every fifteen seconds keeps proxies from timing out an
+        idle connection.
+
+        The API key travels in `X-API-KEY` like every other route. A browser's
+        EventSource cannot set headers, so this endpoint is for server-side
+        clients and `curl -N`; the key is not accepted in the query string,
+        because the access log records the full request URI.
+
+        Opening a stream counts as one request against the live allowance, so
+        the same 60-a-minute budget (600 on Pro) applies to opens; frames are
+        free. An account may hold eight streams open at once and a ninth is
+        refused with `429`. One poll per match with a subscriber serves every
+        watcher, so the provider cost does not grow with the audience.
+      parameters:
+        - { $ref: '#/components/parameters/MatchId' }
+      responses:
+        '200':
+          description: A Server-Sent Events stream of LiveSnapshot documents.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema: { type: string }
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: |
+                id: 1
+                event: snapshot
+                data: {"data":{"match_id":"m_4DP2fy","status":"started","live":true}}
+
+                : keepalive
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /webhook-endpoints/event-types:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookEventTypes
+      summary: Webhook event catalogue
+      description: The events the API emits. Webhooks are included in Pro and Data.
+      responses:
+        '200':
+          description: Available event types
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      event_types:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            type: { type: string, example: match.finished }
+                            description: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+
+  /webhook-endpoints:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookEndpoints
+      summary: List webhook endpoints
+      responses:
+        '200':
+          description: Endpoints on the account
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [endpoints]
+                    properties:
+                      endpoints:
+                        type: array
+                        items: { $ref: '#/components/schemas/WebhookEndpoint' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+    post:
+      tags: [Webhooks]
+      operationId: createWebhookEndpoint
+      summary: Create a webhook endpoint
+      description: |
+        Registers a URL for one or more events. The signing secret is returned
+        once, in this response only. The URL must be HTTPS and publicly
+        routable; loopback, private ranges and link-local addresses are
+        rejected, and redirects are never followed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, events]
+              properties:
+                url: { type: string, example: 'https://example.com/hooks/pitchapi' }
+                description: { type: string, maxLength: 255 }
+                events:
+                  type: array
+                  items:
+                    type: string
+                    enum: [match.finished, match.lineups, match.status]
+      responses:
+        '201':
+          description: Created; `secret` is present in this response only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/WebhookEndpoint' }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /webhook-endpoints/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, pattern: '^wh_[0-9A-Za-z]{6}$' }
+    get:
+      tags: [Webhooks]
+      operationId: getWebhookEndpoint
+      summary: Retrieve a webhook endpoint
+      responses:
+        '200':
+          description: The endpoint
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/WebhookEndpoint' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Webhooks]
+      operationId: updateWebhookEndpoint
+      summary: Update a webhook endpoint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url: { type: string }
+                description: { type: string }
+                events:
+                  type: array
+                  items:
+                    type: string
+                    enum: [match.finished, match.lineups, match.status]
+                active: { type: boolean }
+      responses:
+        '200':
+          description: The updated endpoint
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/WebhookEndpoint' }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Webhooks]
+      operationId: deleteWebhookEndpoint
+      summary: Delete a webhook endpoint
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /webhook-endpoints/{id}/secret:
+    post:
+      tags: [Webhooks]
+      operationId: rotateWebhookSecret
+      summary: Rotate the signing secret
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^wh_[0-9A-Za-z]{6}$' }
+      responses:
+        '200':
+          description: The new secret
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      secret: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /webhook-endpoints/{id}/deliveries:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookDeliveries
+      summary: Recent deliveries for an endpoint
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^wh_[0-9A-Za-z]{6}$' }
+      responses:
+        '200':
+          description: The last 50 attempts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [deliveries]
+                    properties:
+                      deliveries:
+                        type: array
+                        items: { $ref: '#/components/schemas/WebhookDelivery' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /webhook-endpoints/{id}/deliveries/{deliveryID}/redeliver:
+    post:
+      tags: [Webhooks]
+      operationId: redeliverWebhook
+      summary: Queue one delivery for another attempt
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^wh_[0-9A-Za-z]{6}$' }
+        - name: deliveryID
+          in: path
+          required: true
+          schema: { type: string, pattern: '^whd_[0-9A-Za-z]{6}$' }
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [queued]
+                    properties:
+                      queued: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /exports/datasets:
+    get:
+      tags: [Exports]
+      operationId: listExportDatasets
+      summary: Export dataset catalogue
+      description: |
+        The eight datasets available for bulk download. Exports are part of the
+        Data plan. Files carry the internal integer ids so the datasets join to
+        each other; `matches`, `teams` and `players` also carry `id_token`, the
+        opaque ID the API serves.
+      responses:
+        '200':
+          description: Datasets and formats
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [datasets, formats]
+                    properties:
+                      datasets:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name: { type: string }
+                            description: { type: string }
+                            columns: { type: array, items: { type: string } }
+                      formats: { type: array, items: { type: string } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+
+  /exports:
+    get:
+      tags: [Exports]
+      operationId: listExports
+      summary: List export jobs
+      responses:
+        '200':
+          description: The twenty most recent jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [jobs]
+                    properties:
+                      jobs:
+                        type: array
+                        items: { $ref: '#/components/schemas/ExportJob' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+    post:
+      tags: [Exports]
+      operationId: createExport
+      summary: Queue a bulk export
+      description: |
+        Answers 202 with the queued job. The file is built in the background;
+        poll the job until `status` is `ready`, then read `download_url`.
+        Twenty-five jobs a day. A single file is capped at 2 GiB: a job that
+        would exceed it fails with `export exceeds the size limit`, so narrow
+        the filters rather than retrying.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dataset]
+              properties:
+                dataset:
+                  type: string
+                  enum: [matches, shots, events, lineups, player_stats, match_stats, teams, players]
+                format: { type: string, enum: [ndjson, parquet], default: ndjson }
+                league: { type: string, example: l_4Kd0Wq }
+                season: { type: string, example: '2025/2026' }
+                from: { type: string, format: date }
+                to: { type: string, format: date }
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [job, queue_note]
+                    properties:
+                      job: { $ref: '#/components/schemas/ExportJob' }
+                      queue_note: { type: string }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /exports/{id}:
+    get:
+      tags: [Exports]
+      operationId: getExport
+      summary: Retrieve an export job
+      description: |
+        The job's status. When it is `ready`, `download_url` is a signed link
+        valid for fifteen minutes; request this endpoint again for a fresh one.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^ex_[0-9A-Za-z]{6}$' }
+      responses:
+        '200':
+          description: The job
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ExportJob' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Exports]
+      operationId: deleteExport
+      summary: Delete an export job and its file
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^ex_[0-9A-Za-z]{6}$' }
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-KEY
+      description: A `pk_live_...` or `pk_test_...` key.
+
+  parameters:
+    MatchId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, example: m_4DP2fy }
+    ShotId:
+      name: sid
+      in: path
+      required: true
+      schema: { type: string, example: s_9Xk2 }
+    PlayerId:
+      name: pid
+      in: path
+      required: true
+      schema: { type: string, example: p_7Yb1 }
+    # /players/{id} names its path variable `id`, while the player sub-routes
+    # under /matches/{id} name theirs `pid` to leave `id` to the match. A path
+    # parameter has to match the template it appears in, so the two cannot
+    # share one definition.
+    PlayerProfileId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, example: p_7Yb1 }
+    LeagueId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, example: l_0bfbkO }
+    TeamId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, example: t_9aB2xQ }
+    Date:
+      name: date
+      in: path
+      required: true
+      description: Calendar day in `YYYY-MM-DD`.
+      schema: { type: string, format: date, example: "2026-08-27" }
+    MatchStatus:
+      name: status
+      in: query
+      required: false
+      description: >
+        Which fixtures to return. `played` covers matches that have kicked off,
+        `upcoming` future fixtures (a kickoff `time_utc` and a `status`, but no
+        score yet), and `all` both. Omitting the parameter is the same as
+        `played`; sending it empty is rejected.
+      schema:
+        type: string
+        enum: [played, upcoming, all]
+        default: played
+
+  responses:
+    InvalidParameter:
+      description: A malformed ID, date, or season (`INVALID_PARAMETER`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unauthorized:
+      description: Missing, malformed, or revoked key (`UNAUTHORIZED`), or a suspended subscription (`SUBSCRIPTION_SUSPENDED`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    PlanUpgradeRequired:
+      description: |
+        The resource is not on the caller's plan (`PLAN_UPGRADE_REQUIRED`).
+
+        The free plan reads the current season and the one before it, per
+        competition, plus anything newer (published fixtures). Asking for an
+        older season answers 403 here, and the message names the season that
+        was refused and the oldest one that is free. Webhooks need Pro, bulk
+        exports need Data, and the live push stream needs Pro.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Resource does not exist (`RESOURCE_NOT_FOUND`), analytics not yet computed (`ANALYTICS_UNAVAILABLE`), or no per-half player stats for the match (`HALVES_UNAVAILABLE`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    RateLimited:
+      description: A rate or allowance guard was hit (`RATE_LIMIT_EXCEEDED` or, on the free plan, `DAILY_QUOTA_EXCEEDED`).
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying. For a daily quota this is the seconds until 00:00 UTC.
+          schema: { type: integer }
+        X-Quota-Limit:
+          description: Daily request allowance for the key's plan. Omitted on unlimited plans.
+          schema: { type: integer }
+        X-Quota-Remaining:
+          description: Requests left in the current UTC day.
+          schema: { type: integer }
+        X-Quota-Reset:
+          description: Seconds until the daily allowance resets.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  schemas:
+    WebhookEndpoint:
+      type: object
+      required:
+        - id
+        - url
+        - description
+        - events
+        - active
+        - disabled_at
+        - consecutive_failures
+        - created_at
+      properties:
+        id: { type: string, example: wh_R2mQ7d }
+        url: { type: string }
+        description: { type: string, nullable: true }
+        events:
+          type: array
+          items: { type: string }
+        active: { type: boolean }
+        disabled_at: { type: string, format: date-time, nullable: true }
+        consecutive_failures: { type: integer }
+        created_at: { type: string, format: date-time }
+        secret:
+          type: string
+          description: Present only in the response that creates or rotates it.
+    WebhookDelivery:
+      type: object
+      properties:
+        id: { type: string, example: whd_8Kq2Lp }
+        event_type: { type: string }
+        status: { type: string, enum: [pending, succeeded, dead] }
+        attempts: { type: integer }
+        last_status_code: { type: integer, nullable: true }
+        last_error: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        delivered_at: { type: string, format: date-time, nullable: true }
+    ExportJob:
+      type: object
+      required:
+        - id
+        - dataset
+        - format
+        - status
+        - row_count
+        - bytes
+        - sha256
+        - error
+        - created_at
+        - finished_at
+        - expires_at
+      properties:
+        id: { type: string, example: ex_T4nV8s }
+        dataset: { type: string }
+        format: { type: string, enum: [ndjson, parquet] }
+        status: { type: string, enum: [queued, running, ready, failed, expired] }
+        row_count: { type: integer, nullable: true }
+        bytes: { type: integer, nullable: true }
+        sha256: { type: string, nullable: true }
+        error: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+        expires_at: { type: string, format: date-time, nullable: true }
+        download_url:
+          type: string
+          description: Signed link, present only while the file exists. Valid for fifteen minutes.
+
+    LiveSnapshot:
+      type: object
+      required:
+        - match_id
+        - status
+        - live
+        - score_home
+        - score_away
+        - home_team
+        - away_team
+        - events
+        - stats
+        - fetched_at
+        - age_seconds
+        - stale
+      properties:
+        match_id: { type: string }
+        status:
+          type: string
+          enum: [not_started, started, finished]
+        live:
+          type: boolean
+          description: True only while the match is inside its live window.
+        clock:
+          anyOf:
+            - $ref: '#/components/schemas/LiveClock'
+            - type: "null"
+        score_home: { type: [integer, "null"] }
+        score_away: { type: [integer, "null"] }
+        home_team: { $ref: '#/components/schemas/LiveTeam' }
+        away_team: { $ref: '#/components/schemas/LiveTeam' }
+        lineups:
+          anyOf:
+            - $ref: '#/components/schemas/LiveLineups'
+            - type: "null"
+        on_pitch:
+          anyOf:
+            - $ref: '#/components/schemas/LiveOnPitch'
+            - type: "null"
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/LiveEvent' }
+        stats:
+          type: array
+          items: { $ref: '#/components/schemas/LiveStat' }
+        stats_halves:
+          anyOf:
+            - $ref: '#/components/schemas/LiveStatsHalves'
+            - type: "null"
+          description: Team stats of each half, where they are split; the second half appears once it has begun.
+        fetched_at:
+          type: [string, "null"]
+          format: date-time
+        age_seconds: { type: [integer, "null"] }
+        stale:
+          type: boolean
+          description: True when the snapshot is being served while a fresher one is fetched.
+
+    LiveClock:
+      type: object
+      required: [period, minute, added, display, elapsed_seconds]
+      properties:
+        period: { type: string, description: 'First-half, second-half or extra-time marker, such as 1H, 2H or HT.' }
+        minute: { type: integer }
+        added: { type: integer, description: Stoppage minutes added to the current one. }
+        display: { type: string, description: "The minute as a caller should print it, such as 67' or 90+3'." }
+        elapsed_seconds: { type: integer }
+
+    LiveTeam:
+      type: object
+      required: [name, image_url]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        image_url: { type: [string, "null"] }
+
+    LivePlayerRef:
+      type: object
+      required: [name]
+      properties:
+        player_id: { type: string }
+        name: { type: string }
+
+    LivePlayerStat:
+      type: object
+      required: [key, title, type, value]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        type: { type: string }
+        value: { type: number }
+        total: { type: integer }
+
+    LivePlayer:
+      type: object
+      required: [name, shirt_number, position_id, is_captain, status, subbed_off_minute, subbed_on_minute, red_card_minute]
+      properties:
+        player_id: { type: string }
+        name: { type: string }
+        shirt_number: { type: [string, "null"] }
+        position_id: { type: [integer, "null"] }
+        is_captain: { type: boolean }
+        status:
+          type: string
+          description: One of on_pitch, bench, subbed_off or sent_off.
+        subbed_off_minute: { type: [integer, "null"] }
+        subbed_on_minute: { type: [integer, "null"] }
+        red_card_minute: { type: [integer, "null"] }
+        stats:
+          type: array
+          description: The player's stat line so far, on lineup entries only.
+          items: { $ref: '#/components/schemas/LivePlayerStat' }
+
+    LiveLineupSide:
+      type: object
+      required: [confirmed, starters, subs]
+      properties:
+        formation: { type: [string, "null"] }
+        confirmed: { type: boolean }
+        lineup_type: { type: string, description: The source's own label for a predicted lineup; absent on a confirmed one. }
+        coach: { $ref: '#/components/schemas/LivePlayerRef' }
+        starters:
+          type: array
+          items: { $ref: '#/components/schemas/LivePlayer' }
+        subs:
+          type: array
+          items: { $ref: '#/components/schemas/LivePlayer' }
+
+    LiveLineups:
+      type: object
+      required: [home, away]
+      properties:
+        home: { $ref: '#/components/schemas/LiveLineupSide' }
+        away: { $ref: '#/components/schemas/LiveLineupSide' }
+
+    LiveOnPitch:
+      type: object
+      required: [home, away]
+      properties:
+        home:
+          type: array
+          items: { $ref: '#/components/schemas/LivePlayer' }
+        away:
+          type: array
+          items: { $ref: '#/components/schemas/LivePlayer' }
+
+    LiveEvent:
+      type: object
+      required: [type, minute, added]
+      properties:
+        type: { type: string, description: 'goal, own_goal, penalty, yellow_card, red_card, second_yellow or substitution.' }
+        minute: { type: integer }
+        added: { type: integer }
+        team_id: { type: string }
+        player: { $ref: '#/components/schemas/LivePlayerRef' }
+        assist: { $ref: '#/components/schemas/LivePlayerRef' }
+        player_in: { $ref: '#/components/schemas/LivePlayerRef' }
+        player_out: { $ref: '#/components/schemas/LivePlayerRef' }
+        score_home: { type: [integer, "null"] }
+        score_away: { type: [integer, "null"] }
+        detail: { type: [string, "null"] }
+
+    LiveStat:
+      type: object
+      required: [group, key, title, home, away, format_type]
+      properties:
+        group: { type: string }
+        key: { type: string }
+        title: { type: string }
+        home: { type: string }
+        away: { type: string }
+        format_type: { type: string }
+
+    LiveStatsHalves:
+      type: object
+      required: [first]
+      properties:
+        first:
+          type: array
+          items: { $ref: '#/components/schemas/LiveStat' }
+        second:
+          type: array
+          items: { $ref: '#/components/schemas/LiveStat' }
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - INVALID_PARAMETER
+                - UNAUTHORIZED
+                - SUBSCRIPTION_SUSPENDED
+                - PLAN_UPGRADE_REQUIRED
+                - RESOURCE_NOT_FOUND
+                - ANALYTICS_UNAVAILABLE
+                - HALVES_UNAVAILABLE
+                - RATE_LIMIT_EXCEEDED
+                - DAILY_QUOTA_EXCEEDED
+                - INTERNAL_SERVER_ERROR
+            message: { type: string }
+
+    LeagueRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        image_url: { type: [string, "null"] }
+
+    TeamRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        image_url: { type: [string, "null"] }
+
+    TeamNameRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+
+    PlayerRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        position_id: { type: [integer, "null"] }
+        image_url: { type: [string, "null"] }
+
+    AdvancedPlayerRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        shirt_number: { type: [integer, "null"] }
+
+    CoachRef:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+
+    Match:
+      type: object
+      required: [id, league, home_team, away_team, has_playoff]
+      properties:
+        id: { type: string }
+        league: { $ref: '#/components/schemas/LeagueRef' }
+        season: { type: [string, "null"], description: Season of this match, distinct from the league's current season. }
+        home_team: { $ref: '#/components/schemas/TeamRef' }
+        away_team: { $ref: '#/components/schemas/TeamRef' }
+        date: { type: [string, "null"] }
+        time_utc: { type: [string, "null"], format: date-time }
+        status: { type: [string, "null"] }
+        score_home: { type: [integer, "null"] }
+        score_away: { type: [integer, "null"] }
+        round_name: { type: [string, "null"] }
+        has_playoff: { type: boolean }
+        referee: { type: [string, "null"] }
+        stadium: { type: [string, "null"] }
+
+    MatchSummary:
+      type: object
+      required: [id, league, home_team, away_team]
+      properties:
+        id: { type: string }
+        league: { $ref: '#/components/schemas/LeagueRef' }
+        home_team: { $ref: '#/components/schemas/TeamRef' }
+        away_team: { $ref: '#/components/schemas/TeamRef' }
+        time_utc: { type: [string, "null"], format: date-time }
+        status: { type: [string, "null"] }
+        score_home: { type: [integer, "null"] }
+        score_away: { type: [integer, "null"] }
+
+    DateMatches:
+      type: object
+      required: [date, matches]
+      properties:
+        date: { type: string, format: date }
+        matches:
+          type: array
+          items: { $ref: '#/components/schemas/MatchSummary' }
+
+    Shot:
+      type: object
+      required: [id, player, team_id, x, y, expected_goals, is_on_target, is_inside_box, shot_type, situation, minute, event_type]
+      properties:
+        id: { type: string }
+        player: { $ref: '#/components/schemas/PlayerRef' }
+        team_id: { type: string }
+        x: { type: number }
+        y: { type: number }
+        expected_goals: { type: number }
+        expected_goals_on_target: { type: [number, "null"] }
+        is_on_target: { type: boolean }
+        goal_crossed_y: { type: [number, "null"] }
+        goal_crossed_z: { type: [number, "null"] }
+        is_inside_box: { type: boolean }
+        shot_type: { type: string }
+        situation: { type: string }
+        minute: { type: integer }
+        event_type: { type: string }
+        is_blocked: { type: boolean }
+        blocked_x: { type: [number, "null"] }
+        blocked_y: { type: [number, "null"] }
+        is_own_goal: { type: boolean }
+        is_saved_off_line: { type: boolean }
+        minute_added: { type: [integer, "null"] }
+        keeper: { oneOf: [{ $ref: '#/components/schemas/PlayerRef' }, { type: "null" }] }
+
+    ShotPeriod:
+      type: object
+      required: [period, shots]
+      properties:
+        period: { type: string }
+        shots:
+          type: array
+          items: { $ref: '#/components/schemas/Shot' }
+
+    Shots:
+      type: object
+      required: [match_id, periods]
+      properties:
+        match_id: { type: string }
+        periods:
+          type: array
+          items: { $ref: '#/components/schemas/ShotPeriod' }
+
+    PlayerShots:
+      type: object
+      required: [player, shots]
+      properties:
+        player: { $ref: '#/components/schemas/PlayerRef' }
+        shots:
+          type: array
+          items: { $ref: '#/components/schemas/Shot' }
+
+    Event:
+      type: object
+      required: [event_type, minute, minute_added, period, is_own_goal, is_penalty]
+      properties:
+        event_type: { type: string }
+        minute: { type: integer }
+        minute_added: { type: integer }
+        period: { type: string }
+        team_id: { type: string }
+        player: { $ref: '#/components/schemas/PlayerRef' }
+        sub_in_player: { $ref: '#/components/schemas/PlayerRef' }
+        score_home: { type: [integer, "null"] }
+        score_away: { type: [integer, "null"] }
+        is_own_goal: { type: boolean }
+        is_penalty: { type: boolean }
+
+    Events:
+      type: object
+      required: [match_id, events]
+      properties:
+        match_id: { type: string }
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/Event' }
+
+    LineupPlayer:
+      type: object
+      required: [player_id, name, shirt_number, position_id, is_captain, pitch_x, pitch_y]
+      properties:
+        player_id: { type: string }
+        name: { type: string }
+        shirt_number: { type: string }
+        position_id: { type: integer }
+        is_captain: { type: boolean }
+        pitch_x: { type: number }
+        pitch_y: { type: number }
+
+    LineupSide:
+      type: object
+      required: [formation, confirmed, starters, subs]
+      properties:
+        formation: { type: string }
+        confirmed:
+          type: boolean
+          description: >
+            False while this is the pre-match predicted lineup, true once the
+            real one is published. Branch on this before trusting an upcoming
+            fixture's XI.
+        lineup_type:
+          type: string
+          description: >
+            The source's own label for a prediction, e.g. `lastStarting11`.
+            Omitted entirely for a confirmed lineup.
+          example: lastStarting11
+        coach: { $ref: '#/components/schemas/CoachRef' }
+        starters:
+          type: array
+          items: { $ref: '#/components/schemas/LineupPlayer' }
+        subs:
+          type: array
+          items: { $ref: '#/components/schemas/LineupPlayer' }
+
+    Lineups:
+      type: object
+      required: [match_id, home_team, away_team, home, away]
+      properties:
+        match_id: { type: string }
+        home_team: { $ref: '#/components/schemas/TeamRef' }
+        away_team: { $ref: '#/components/schemas/TeamRef' }
+        home: { $ref: '#/components/schemas/LineupSide' }
+        away: { $ref: '#/components/schemas/LineupSide' }
+
+    MomentumPoint:
+      type: object
+      required: [minute, value]
+      properties:
+        minute: { type: number }
+        value: { type: number }
+
+    Momentum:
+      type: object
+      description: >
+        The momentum timeline. Matches from the 33 leagues served without one
+        have none: points is an empty array.
+      required: [match_id, points]
+      properties:
+        match_id: { type: string }
+        points:
+          type: array
+          items: { $ref: '#/components/schemas/MomentumPoint' }
+
+    MatchStatItem:
+      type: object
+      required: [title, key, home, away, format_type]
+      properties:
+        title: { type: string }
+        key: { type: string }
+        home: { type: string }
+        away: { type: string }
+        format_type: { type: string }
+
+    MatchStatGroup:
+      type: object
+      required: [group_name, items]
+      properties:
+        group_name: { type: string }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/MatchStatItem' }
+
+    MatchStatPeriod:
+      type: object
+      required: [period, groups]
+      properties:
+        period: { type: string }
+        groups:
+          type: array
+          items: { $ref: '#/components/schemas/MatchStatGroup' }
+
+    MatchStats:
+      type: object
+      required: [match_id, home_team, away_team, periods]
+      properties:
+        match_id: { type: string }
+        home_team: { $ref: '#/components/schemas/TeamRef' }
+        away_team: { $ref: '#/components/schemas/TeamRef' }
+        periods:
+          type: array
+          items: { $ref: '#/components/schemas/MatchStatPeriod' }
+
+    PlayerMatchStats:
+      type: object
+      required: [player, team_id, stats]
+      properties:
+        player: { $ref: '#/components/schemas/PlayerRef' }
+        team_id: { type: string }
+        stats:
+          type: object
+          additionalProperties: true
+          description: Raw stat line; shape varies by position.
+
+    PlayerDetail:
+      type: object
+      required: [player, team_id, stats]
+      properties:
+        player: { $ref: '#/components/schemas/PlayerRef' }
+        team_id: { type: string }
+        position_id: { type: [integer, "null"] }
+        stats:
+          type: object
+          additionalProperties: true
+
+    PlayerHalfStats:
+      type: object
+      required: [period, stats]
+      properties:
+        period: { type: string, enum: [FirstHalf, SecondHalf] }
+        stats:
+          type: array
+          items: { type: object, additionalProperties: true }
+          description: The half's stat line, grouped as in PlayerMatchStats.
+
+    PlayerHalves:
+      type: object
+      required: [player, team_id, periods]
+      properties:
+        player: { $ref: '#/components/schemas/PlayerRef' }
+        team_id: { type: string }
+        periods:
+          type: array
+          items: { $ref: '#/components/schemas/PlayerHalfStats' }
+          description: Only the halves the player took part in, first half first.
+
+    MatchPlayerHalves:
+      type: object
+      required: [match_id, players]
+      properties:
+        match_id: { type: string }
+        players:
+          type: array
+          items: { $ref: '#/components/schemas/PlayerHalves' }
+
+    PlayerHalfDetail:
+      type: object
+      required: [match_id, player, team_id, periods]
+      properties:
+        match_id: { type: string }
+        player: { $ref: '#/components/schemas/PlayerRef' }
+        team_id: { type: string }
+        periods:
+          type: array
+          items: { $ref: '#/components/schemas/PlayerHalfStats' }
+
+    H2HMatch:
+      type: object
+      required: [home, away, finished]
+      properties:
+        time_utc: { type: [string, "null"], format: date-time }
+        home: { $ref: '#/components/schemas/TeamRef' }
+        away: { $ref: '#/components/schemas/TeamRef' }
+        score_home: { type: [integer, "null"] }
+        score_away: { type: [integer, "null"] }
+        finished: { type: boolean }
+
+    H2H:
+      type: object
+      required: [match_id, home_team, away_team, home_wins, draws, away_wins, total_matches, recent_matches]
+      properties:
+        match_id: { type: string }
+        home_team: { $ref: '#/components/schemas/TeamRef' }
+        away_team: { $ref: '#/components/schemas/TeamRef' }
+        home_wins: { type: integer }
+        draws: { type: integer }
+        away_wins: { type: integer }
+        total_matches: { type: integer }
+        recent_matches:
+          type: array
+          items: { $ref: '#/components/schemas/H2HMatch' }
+
+    League:
+      type: object
+      required: [id, name, country_code, season]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        country_code: { type: string }
+        season: { type: string }
+        image_url: { type: string }
+
+    LeagueSummary:
+      type: object
+      required: [id, name, country_code, is_free, seasons]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        country_code: { type: string }
+        image_url: { type: [string, "null"] }
+        seasons:
+          type: array
+          items: { type: string }
+        is_free: { type: boolean }
+
+    LeagueSeasonRef:
+      type: object
+      required: [id, name, season]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        season: { type: string }
+        image_url: { type: string }
+
+    LeagueMatchSummary:
+      type: object
+      required: [id, home_team, away_team]
+      properties:
+        id: { type: string }
+        date: { type: [string, "null"] }
+        time_utc: { type: [string, "null"], format: date-time }
+        status: { type: [string, "null"] }
+        home_team: { $ref: '#/components/schemas/TeamRef' }
+        away_team: { $ref: '#/components/schemas/TeamRef' }
+        score_home: { type: [integer, "null"] }
+        score_away: { type: [integer, "null"] }
+
+    LeagueMatches:
+      type: object
+      required: [league, matches]
+      properties:
+        league: { $ref: '#/components/schemas/LeagueSeasonRef' }
+        matches:
+          type: array
+          items: { $ref: '#/components/schemas/LeagueMatchSummary' }
+
+    Team:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        image_url: { type: string }
+
+    PlayerProfile:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        short_name: { type: string }
+        shirt_number: { type: string }
+        position_id: { type: [integer, "null"] }
+        country_code: { type: string }
+        image_url: { type: string }
+
+    # ── Advanced analytics ─────────────────────────────────
+    PossessionValue:
+      type: object
+      description: Null as a whole object when no model ran; members omitted when their model did not run.
+      properties:
+        xt_total: { type: [number, "null"] }
+        vaep_total: { type: [number, "null"] }
+        vaep_offensive: { type: [number, "null"] }
+        vaep_defensive: { type: [number, "null"] }
+        pv_total: { type: [number, "null"] }
+        pv_offensive: { type: [number, "null"] }
+        pv_defensive: { type: [number, "null"] }
+
+    PassingStats:
+      type: object
+      description: "`passes` already includes `crosses`; never sum the two."
+      properties:
+        passes: { type: integer }
+        pass_accuracy: { type: [number, "null"] }
+        progressive_passes: { type: integer }
+        progressive_pass_distance: { type: number }
+        passes_into_box: { type: integer }
+        key_passes: { type: integer }
+        assists: { type: integer }
+        through_balls: { type: integer }
+        crosses: { type: integer }
+        switches: { type: integer }
+
+    CarryingStats:
+      type: object
+      properties:
+        carries: { type: integer }
+        carry_distance: { type: number }
+        progressive_carries: { type: integer }
+        progressive_carry_distance: { type: number }
+        carries_into_final_third: { type: integer }
+        carries_into_box: { type: integer }
+        take_ons: { type: integer }
+        take_ons_won: { type: integer }
+        miscontrols: { type: integer }
+        dispossessed: { type: integer }
+
+    TeamSCABreakdown:
+      type: object
+      properties:
+        pass_live: { type: integer }
+        pass_dead: { type: integer }
+        take_on: { type: integer }
+        shot: { type: integer }
+        foul_drawn: { type: integer }
+        defensive: { type: integer }
+
+    TeamCreation:
+      type: object
+      description: "`chances_created` equals `passing.key_passes`; never sum them."
+      properties:
+        sca: { type: integer }
+        gca: { type: integer }
+        chances_created: { type: integer }
+        second_assists: { type: integer }
+        sca_breakdown: { $ref: '#/components/schemas/TeamSCABreakdown' }
+        xag: { type: [number, "null"] }
+
+    PlayerSCABreakdown:
+      type: object
+      properties:
+        pass_live: { type: integer }
+        pass_dead: { type: integer }
+        take_on: { type: integer }
+        shot: { type: integer }
+        defensive: { type: integer }
+
+    PlayerCreation:
+      type: object
+      properties:
+        sca: { type: integer }
+        gca: { type: integer }
+        chances_created: { type: integer }
+        second_assists: { type: integer }
+        sca_breakdown: { $ref: '#/components/schemas/PlayerSCABreakdown' }
+        xag: { type: [number, "null"], description: xG of shots this player's passes created (not xA). }
+        xg_chain: { type: [number, "null"] }
+        xg_buildup: { type: [number, "null"], description: Always <= xg_chain. }
+
+    PlayerDefending:
+      type: object
+      properties:
+        tackles: { type: integer }
+        interceptions: { type: integer }
+        blocks: { type: integer }
+        clearances: { type: integer }
+        duels_won: { type: integer }
+        aerials: { type: integer }
+        aerials_won: { type: integer }
+
+    TeamDefending:
+      type: object
+      description: Flattens PlayerDefending plus team-only pressing/transition measures.
+      properties:
+        tackles: { type: integer }
+        interceptions: { type: integer }
+        blocks: { type: integer }
+        clearances: { type: integer }
+        duels_won: { type: integer }
+        aerials: { type: integer }
+        aerials_won: { type: integer }
+        ppda: { type: [number, "null"] }
+        opponent_passes: { type: integer }
+        defensive_actions: { type: integer }
+        challenges: { type: integer }
+        avg_defensive_action_x: { type: [number, "null"] }
+        high_turnovers: { type: integer }
+        counterpress_regains_5s: { type: integer }
+        ball_recovery_time: { type: [number, "null"] }
+
+    TerritoryStats:
+      type: object
+      properties:
+        possession_pct: { type: [number, "null"] }
+        field_tilt: { type: [number, "null"] }
+        final_third_entries: { type: integer }
+        box_entries: { type: integer }
+        avg_action_x: { type: [number, "null"] }
+
+    TempoStats:
+      type: object
+      properties:
+        passes_per_sequence: { type: [number, "null"] }
+        sequence_time: { type: [number, "null"] }
+        direct_speed: { type: [number, "null"] }
+        buildup_attacks: { type: integer }
+        direct_attacks: { type: integer }
+
+    Goalkeeping:
+      type: object
+      description: Present only for the two starting keepers.
+      properties:
+        claims: { type: integer }
+        claims_won: { type: integer }
+        claim_rate: { type: [number, "null"] }
+        sweeper_actions: { type: integer }
+        distributions: { type: integer }
+        launches: { type: integer }
+        launch_pct: { type: [number, "null"] }
+        avg_pass_length: { type: [number, "null"] }
+        distribution_accuracy: { type: [number, "null"] }
+
+    AdvancedTeamStat:
+      type: object
+      required: [team, actions]
+      properties:
+        team: { $ref: '#/components/schemas/TeamNameRef' }
+        actions: { type: integer }
+        possession_value: { oneOf: [{ $ref: '#/components/schemas/PossessionValue' }, { type: "null" }] }
+        passing: { $ref: '#/components/schemas/PassingStats' }
+        carrying: { $ref: '#/components/schemas/CarryingStats' }
+        creation: { $ref: '#/components/schemas/TeamCreation' }
+        defending: { $ref: '#/components/schemas/TeamDefending' }
+        territory: { $ref: '#/components/schemas/TerritoryStats' }
+        tempo: { $ref: '#/components/schemas/TempoStats' }
+
+    AdvancedTeams:
+      type: object
+      required: [match_id, teams]
+      properties:
+        match_id: { type: string }
+        teams:
+          type: array
+          items: { $ref: '#/components/schemas/AdvancedTeamStat' }
+
+    AdvancedPlayerStat:
+      type: object
+      required: [player, team_id, actions]
+      properties:
+        player: { $ref: '#/components/schemas/AdvancedPlayerRef' }
+        team_id: { type: string }
+        minutes_played: { type: [integer, "null"] }
+        actions: { type: integer }
+        possession_value: { oneOf: [{ $ref: '#/components/schemas/PossessionValue' }, { type: "null" }] }
+        passing: { $ref: '#/components/schemas/PassingStats' }
+        carrying: { $ref: '#/components/schemas/CarryingStats' }
+        creation: { $ref: '#/components/schemas/PlayerCreation' }
+        defending: { $ref: '#/components/schemas/PlayerDefending' }
+        goalkeeping: { oneOf: [{ $ref: '#/components/schemas/Goalkeeping' }, { type: "null" }] }
+
+    AdvancedPlayers:
+      type: object
+      required: [match_id, sorted_by, players]
+      properties:
+        match_id: { type: string }
+        sorted_by: { type: string, description: Ordering used; falls back to "actions" when VAEP did not run. }
+        players:
+          type: array
+          items: { $ref: '#/components/schemas/AdvancedPlayerStat' }
+
+    NetworkWindow:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string }
+        until_seconds: { type: [number, "null"], description: Null when the network covers the full match. }
+
+    PassNetworkNode:
+      type: object
+      required: [player, passes, passes_received]
+      properties:
+        player: { $ref: '#/components/schemas/AdvancedPlayerRef' }
+        avg_x: { type: [number, "null"], description: Mean location the player passed FROM. }
+        avg_y: { type: [number, "null"] }
+        passes: { type: integer }
+        passes_received: { type: integer }
+        degree: { type: [integer, "null"] }
+        strength: { type: [integer, "null"] }
+        betweenness: { type: [number, "null"] }
+        clustering: { type: [number, "null"] }
+
+    PassNetworkEdge:
+      type: object
+      required: [from, to, passes]
+      properties:
+        from: { $ref: '#/components/schemas/AdvancedPlayerRef' }
+        to: { $ref: '#/components/schemas/AdvancedPlayerRef' }
+        passes: { type: integer }
+
+    PassNetwork:
+      type: object
+      required: [team, window, nodes, edges]
+      properties:
+        team: { $ref: '#/components/schemas/TeamNameRef' }
+        window: { $ref: '#/components/schemas/NetworkWindow' }
+        centralization: { type: [number, "null"], description: Null when the graph had no edges. }
+        nodes:
+          type: array
+          items: { $ref: '#/components/schemas/PassNetworkNode' }
+        edges:
+          type: array
+          items: { $ref: '#/components/schemas/PassNetworkEdge' }
+
+    AdvancedNetworks:
+      type: object
+      required: [match_id, networks]
+      properties:
+        match_id: { type: string }
+        networks:
+          type: array
+          items: { $ref: '#/components/schemas/PassNetwork' }
+
+    HeatmapGrid:
+      type: object
+      required: [length, width, frame, cell_length_m, cell_width_m]
+      description: >-
+        The frame the cells are counted in. Without it the cells are unreadable:
+        cell_x 0 is not "the left end of the pitch", it is the acting team's own
+        goal line, in both halves.
+      properties:
+        length: { type: integer, description: Cells from goal line to goal line. Always 16. }
+        width: { type: integer, description: Cells from touchline to touchline. Always 12. }
+        frame:
+          type: string
+          enum: [acting_ltr, home_ltr]
+          description: >-
+            The orientation actually served, echoed so a response is
+            self-describing whether or not the request named one. In
+            `acting_ltr`, cell_x 0 is the acting team's own goal line and 15 the
+            opponent's, for both teams and in both halves — the same direction
+            normalisation the shot coordinates use. In `home_ltr` the away
+            side's cells are already turned onto the shared pitch.
+        cell_length_m: { type: number, description: Cell length in metres on the 105 x 68 pitch. }
+        cell_width_m: { type: number, description: Cell width in metres. }
+
+    HeatmapCells:
+      type: array
+      description: >-
+        Sparse [cell_x, cell_y, actions] triples. A cell with no activity is
+        absent rather than zero, which is most of the 192 — expand to a dense
+        grid client-side if you need one. Empty array, never null.
+      items:
+        type: array
+        minItems: 3
+        maxItems: 3
+        items: { type: integer }
+
+    TeamHeatmap:
+      type: object
+      required: [team, side, actions, cells]
+      properties:
+        team: { $ref: '#/components/schemas/TeamNameRef' }
+        side:
+          type: string
+          enum: [home, away]
+          description: >-
+            Cells are in this team's own attacking frame either way; the side is
+            what lets you mirror one of them to draw both on a single pitch.
+        actions: { type: integer }
+        cells: { $ref: '#/components/schemas/HeatmapCells' }
+
+    PlayerHeatmap:
+      type: object
+      required: [player, team, side, actions, cells]
+      properties:
+        player: { $ref: '#/components/schemas/AdvancedPlayerRef' }
+        team: { $ref: '#/components/schemas/TeamNameRef' }
+        side:
+          type: string
+          enum: [home, away]
+          description: The player's team's side, repeated so a caller iterating players alone can orient them.
+        actions:
+          type: integer
+          description: >-
+            A raw count for the match, not per-90. A substitute's grid is
+            thinner than a starter's for reasons that are about minutes rather
+            than involvement.
+        cells: { $ref: '#/components/schemas/HeatmapCells' }
+
+    MatchHeatmaps:
+      type: object
+      required: [match_id, grid, teams, players]
+      description: >-
+        Binned activity for one match: each team's own grid plus one grid per
+        player who touched the ball. Match level only — there is no season or
+        cross-match aggregate behind this.
+      properties:
+        match_id: { type: string }
+        grid: { $ref: '#/components/schemas/HeatmapGrid' }
+        teams:
+          type: array
+          description: Both teams, home first.
+          items: { $ref: '#/components/schemas/TeamHeatmap' }
+        players:
+          type: array
+          description: Ordered by involvement, busiest first.
+          items: { $ref: '#/components/schemas/PlayerHeatmap' }

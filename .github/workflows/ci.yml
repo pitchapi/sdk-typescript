@@ -1,0 +1,63 @@
+name: CI
+
+# Small repository, so every path is worth testing: the package, the tests and
+# the generated types are the whole of it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  generated:
+    # The types are generated from openapi/openapi.yaml, a committed copy of the
+    # API's spec. A spec that was re-copied without regenerating fails here
+    # rather than shipping stale types.
+    name: Generated types match the spec
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run gen
+      - run: git diff --exit-code -- src/generated
+
+  test:
+    # 18 is the floor promised by `engines`, so it is tested rather than assumed.
+    name: Node ${{ matrix.node-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["18", "20", "22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  build:
+    name: Build and verify the package
+    runs-on: ubuntu-latest
+    needs: [generated, test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # publint and attw catch the export-map mistakes npm would accept and
+      # every consumer would hit.
+      - run: npm run check
+      - run: npm pack --dry-run
