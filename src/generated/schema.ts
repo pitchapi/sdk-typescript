@@ -620,10 +620,12 @@ export interface paths {
         };
         /**
          * Export dataset catalogue
-         * @description The eight datasets available for bulk download. Exports are part of the
-         *     Data plan. Files carry the internal integer ids so the datasets join to
+         * @description The sixteen datasets available for bulk download, the formats, the
+         *     export modes and the schedule cadences. Exports are part of the Data
+         *     plan. Files carry the internal integer ids so the datasets join to
          *     each other; `matches`, `teams` and `players` also carry `id_token`, the
-         *     opaque ID the API serves.
+         *     opaque ID the API serves. Every dataset carries `updated_at`, which is
+         *     the change signal an incremental export uses.
          */
         get: operations["listExportDatasets"];
         put?: never;
@@ -651,6 +653,11 @@ export interface paths {
          *     Twenty-five jobs a day. A single file is capped at 2 GiB: a job that
          *     would exceed it fails with `export exceeds the size limit`, so narrow
          *     the filters rather than retrying.
+         *
+         *     Send `mode: incremental` with `since` to export only complete match
+         *     partitions whose data changed. The consumer replaces by `match_id`:
+         *     delete the rows for the match IDs present in the file, then insert.
+         *     Every job also writes `manifest.json`, signed as `manifest_url`.
          */
         post: operations["createExport"];
         delete?: never;
@@ -669,13 +676,78 @@ export interface paths {
         /**
          * Retrieve an export job
          * @description The job's status. When it is `ready`, `download_url` is a signed link
-         *     valid for fifteen minutes; request this endpoint again for a fresh one.
+         *     valid for fifteen minutes and `manifest_url` is the signed companion
+         *     manifest; request this endpoint again for fresh links.
          */
         get: operations["getExport"];
         put?: never;
         post?: never;
         /** Delete an export job and its file */
         delete: operations["deleteExport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exports/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List export schedules */
+        get: operations["listExportSchedules"];
+        put?: never;
+        /**
+         * Create a recurring export
+         * @description Up to five schedules per account. The first run of an incremental
+         *     schedule is a full seed; later runs start at the cursor recorded by the
+         *     last successful run, minus one hour of overlap. Scheduled runs count
+         *     toward the daily export allowance, and a slot that lands on a full
+         *     allowance is skipped with `last_error` set rather than queued.
+         */
+        post: operations["createExportSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exports/schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a schedule */
+        delete: operations["deleteExportSchedule"];
+        options?: never;
+        head?: never;
+        /** Pause or resume a schedule */
+        patch: operations["updateExportSchedule"];
+        trace?: never;
+    };
+    "/exports/schedules/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue one job from a schedule now
+         * @description Does not move the next scheduled slot. The job keeps the schedule ID, so
+         *     a successful run advances the cursor like any other.
+         */
+        post: operations["runExportSchedule"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -721,6 +793,8 @@ export interface components {
             /** @enum {string} */
             format: "ndjson" | "parquet";
             /** @enum {string} */
+            mode?: "full" | "incremental";
+            /** @enum {string} */
             status: "queued" | "running" | "ready" | "failed" | "expired";
             row_count: number | null;
             bytes: number | null;
@@ -732,8 +806,58 @@ export interface components {
             finished_at: string | null;
             /** Format: date-time */
             expires_at: string | null;
+            /** Format: date-time */
+            window_start?: string | null;
+            /** Format: date-time */
+            window_end?: string | null;
+            /** @description The `es_` schedule that produced this job, when it was scheduled. */
+            schedule_id?: string;
+            /** Format: date-time */
+            scheduled_for?: string | null;
+            /** @description The stored manifest — schema version, columns, file list, hashes and window. */
+            manifest?: Record<string, never>;
             /** @description Signed link, present only while the file exists. Valid for fifteen minutes. */
             download_url?: string;
+            /** @description Signed link to `manifest.json`, valid for fifteen minutes. */
+            manifest_url?: string;
+        };
+        ExportSchedule: {
+            /** @example es_T4nV8s */
+            id: string;
+            dataset: string;
+            /** @enum {string} */
+            format: "ndjson" | "parquet";
+            /** @enum {string} */
+            mode: "full" | "incremental";
+            /** @enum {string} */
+            cadence: "hourly" | "daily" | "weekly" | "monthly";
+            hour_utc: number;
+            weekday?: number | null;
+            day_of_month?: number | null;
+            filters: {
+                league_id?: number | null;
+                season?: string | null;
+                /** Format: date */
+                from?: string | null;
+                /** Format: date */
+                to?: string | null;
+            };
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description End of the last successful window. Null means the next run is a full seed.
+             */
+            cursor_at?: string | null;
+            /** Format: date-time */
+            next_run_at: string;
+            /** Format: date-time */
+            last_run_at?: string | null;
+            last_job_id?: string;
+            last_error?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         LiveSnapshot: {
             match_id: string;
@@ -2496,6 +2620,8 @@ export interface operations {
                                 columns?: string[];
                             }[];
                             formats: string[];
+                            modes?: ("full" | "incremental")[];
+                            cadences?: ("hourly" | "daily" | "weekly" | "monthly")[];
                         };
                     };
                 };
@@ -2541,12 +2667,23 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    dataset: "matches" | "shots" | "events" | "lineups" | "player_stats" | "match_stats" | "teams" | "players";
+                    dataset: "matches" | "shots" | "events" | "lineups" | "player_stats" | "match_stats" | "teams" | "players" | "advanced_teams" | "advanced_players" | "player_halves" | "momentum" | "heatmaps" | "pass_networks" | "pass_network_nodes" | "pass_network_edges";
                     /**
                      * @default ndjson
                      * @enum {string}
                      */
                     format?: "ndjson" | "parquet";
+                    /**
+                     * @description `incremental` exports complete match partitions for every match whose data changed after `since`, and requires `since`. The consumer replaces by `match_id`: delete the rows for the match IDs present in the file, then insert.
+                     * @default full
+                     * @enum {string}
+                     */
+                    mode?: "full" | "incremental";
+                    /**
+                     * Format: date-time
+                     * @description Start of an incremental window. Required when mode is incremental.
+                     */
+                    since?: string;
                     /** @example l_4Kd0Wq */
                     league?: string;
                     /** @example 2025/2026 */
@@ -2627,6 +2764,181 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["PlanUpgradeRequired"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listExportSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's schedules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            schedules: components["schemas"]["ExportSchedule"][];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["PlanUpgradeRequired"];
+        };
+    };
+    createExportSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example shots */
+                    dataset: string;
+                    /**
+                     * @default ndjson
+                     * @enum {string}
+                     */
+                    format?: "ndjson" | "parquet";
+                    /**
+                     * @default incremental
+                     * @enum {string}
+                     */
+                    mode?: "full" | "incremental";
+                    /** @enum {string} */
+                    cadence: "hourly" | "daily" | "weekly" | "monthly";
+                    hour_utc: number;
+                    /** @description Required for weekly */
+                    weekday?: number;
+                    /** @description Required for monthly. */
+                    day_of_month?: number;
+                    /** @example l_4Kd0Wq */
+                    league?: string;
+                    /** @example 2025/2026 */
+                    season?: string;
+                    /** Format: date */
+                    from?: string;
+                    /** Format: date */
+                    to?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            schedule: components["schemas"]["ExportSchedule"];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["InvalidParameter"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["PlanUpgradeRequired"];
+        };
+    };
+    deleteExportSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["PlanUpgradeRequired"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateExportSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            schedule: components["schemas"]["ExportSchedule"];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["InvalidParameter"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["PlanUpgradeRequired"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    runExportSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            job: components["schemas"]["ExportJob"];
+                            queue_note: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["PlanUpgradeRequired"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
         };
     };
 }

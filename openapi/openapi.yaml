@@ -898,10 +898,12 @@ paths:
       operationId: listExportDatasets
       summary: Export dataset catalogue
       description: |
-        The eight datasets available for bulk download. Exports are part of the
-        Data plan. Files carry the internal integer ids so the datasets join to
+        The sixteen datasets available for bulk download, the formats, the
+        export modes and the schedule cadences. Exports are part of the Data
+        plan. Files carry the internal integer ids so the datasets join to
         each other; `matches`, `teams` and `players` also carry `id_token`, the
-        opaque ID the API serves.
+        opaque ID the API serves. Every dataset carries `updated_at`, which is
+        the change signal an incremental export uses.
       responses:
         '200':
           description: Datasets and formats
@@ -924,6 +926,12 @@ paths:
                             description: { type: string }
                             columns: { type: array, items: { type: string } }
                       formats: { type: array, items: { type: string } }
+                      modes:
+                        type: array
+                        items: { type: string, enum: [full, incremental] }
+                      cadences:
+                        type: array
+                        items: { type: string, enum: [hourly, daily, weekly, monthly] }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
 
@@ -960,6 +968,11 @@ paths:
         Twenty-five jobs a day. A single file is capped at 2 GiB: a job that
         would exceed it fails with `export exceeds the size limit`, so narrow
         the filters rather than retrying.
+
+        Send `mode: incremental` with `since` to export only complete match
+        partitions whose data changed. The consumer replaces by `match_id`:
+        delete the rows for the match IDs present in the file, then insert.
+        Every job also writes `manifest.json`, signed as `manifest_url`.
       requestBody:
         required: true
         content:
@@ -970,8 +983,37 @@ paths:
               properties:
                 dataset:
                   type: string
-                  enum: [matches, shots, events, lineups, player_stats, match_stats, teams, players]
+                  enum:
+                    - matches
+                    - shots
+                    - events
+                    - lineups
+                    - player_stats
+                    - match_stats
+                    - teams
+                    - players
+                    - advanced_teams
+                    - advanced_players
+                    - player_halves
+                    - momentum
+                    - heatmaps
+                    - pass_networks
+                    - pass_network_nodes
+                    - pass_network_edges
                 format: { type: string, enum: [ndjson, parquet], default: ndjson }
+                mode:
+                  type: string
+                  enum: [full, incremental]
+                  default: full
+                  description: >
+                    `incremental` exports complete match partitions for every
+                    match whose data changed after `since`, and requires
+                    `since`. The consumer replaces by `match_id`: delete the
+                    rows for the match IDs present in the file, then insert.
+                since:
+                  type: string
+                  format: date-time
+                  description: Start of an incremental window. Required when mode is incremental.
                 league: { type: string, example: l_4Kd0Wq }
                 season: { type: string, example: '2025/2026' }
                 from: { type: string, format: date }
@@ -1003,7 +1045,8 @@ paths:
       summary: Retrieve an export job
       description: |
         The job's status. When it is `ready`, `download_url` is a signed link
-        valid for fifteen minutes; request this endpoint again for a fresh one.
+        valid for fifteen minutes and `manifest_url` is the signed companion
+        manifest; request this endpoint again for fresh links.
       parameters:
         - name: id
           in: path
@@ -1036,6 +1079,161 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /exports/schedules:
+    get:
+      tags: [Exports]
+      operationId: listExportSchedules
+      summary: List export schedules
+      responses:
+        '200':
+          description: The account's schedules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [schedules]
+                    properties:
+                      schedules:
+                        type: array
+                        items: { $ref: '#/components/schemas/ExportSchedule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+    post:
+      tags: [Exports]
+      operationId: createExportSchedule
+      summary: Create a recurring export
+      description: |
+        Up to five schedules per account. The first run of an incremental
+        schedule is a full seed; later runs start at the cursor recorded by the
+        last successful run, minus one hour of overlap. Scheduled runs count
+        toward the daily export allowance, and a slot that lands on a full
+        allowance is skipped with `last_error` set rather than queued.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dataset, cadence, hour_utc]
+              properties:
+                dataset: { type: string, example: shots }
+                format: { type: string, enum: [ndjson, parquet], default: ndjson }
+                mode: { type: string, enum: [full, incremental], default: incremental }
+                cadence: { type: string, enum: [hourly, daily, weekly, monthly] }
+                hour_utc: { type: integer, minimum: 0, maximum: 23 }
+                weekday: { type: integer, minimum: 1, maximum: 7, description: Required for weekly, ISO Monday=1. }
+                day_of_month: { type: integer, minimum: 1, maximum: 28, description: Required for monthly. }
+                league: { type: string, example: l_4Kd0Wq }
+                season: { type: string, example: '2025/2026' }
+                from: { type: string, format: date }
+                to: { type: string, format: date }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [schedule]
+                    properties:
+                      schedule: { $ref: '#/components/schemas/ExportSchedule' }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+
+  /exports/schedules/{id}:
+    patch:
+      tags: [Exports]
+      operationId: updateExportSchedule
+      summary: Pause or resume a schedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^es_[0-9A-Za-z]{6}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [schedule]
+                    properties:
+                      schedule: { $ref: '#/components/schemas/ExportSchedule' }
+        '400': { $ref: '#/components/responses/InvalidParameter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Exports]
+      operationId: deleteExportSchedule
+      summary: Delete a schedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^es_[0-9A-Za-z]{6}$' }
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /exports/schedules/{id}/run:
+    post:
+      tags: [Exports]
+      operationId: runExportSchedule
+      summary: Queue one job from a schedule now
+      description: |
+        Does not move the next scheduled slot. The job keeps the schedule ID, so
+        a successful run advances the cursor like any other.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^es_[0-9A-Za-z]{6}$' }
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [job, queue_note]
+                    properties:
+                      job: { $ref: '#/components/schemas/ExportJob' }
+                      queue_note: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PlanUpgradeRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
 components:
   securitySchemes:
@@ -1202,6 +1400,7 @@ components:
         id: { type: string, example: ex_T4nV8s }
         dataset: { type: string }
         format: { type: string, enum: [ndjson, parquet] }
+        mode: { type: string, enum: [full, incremental] }
         status: { type: string, enum: [queued, running, ready, failed, expired] }
         row_count: { type: integer, nullable: true }
         bytes: { type: integer, nullable: true }
@@ -1210,9 +1409,58 @@ components:
         created_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time, nullable: true }
         expires_at: { type: string, format: date-time, nullable: true }
+        window_start: { type: string, format: date-time, nullable: true }
+        window_end: { type: string, format: date-time, nullable: true }
+        schedule_id: { type: string, description: 'The `es_` schedule that produced this job, when it was scheduled.' }
+        scheduled_for: { type: string, format: date-time, nullable: true }
+        manifest:
+          type: object
+          description: The stored manifest — schema version, columns, file list, hashes and window.
         download_url:
           type: string
           description: Signed link, present only while the file exists. Valid for fifteen minutes.
+        manifest_url:
+          type: string
+          description: Signed link to `manifest.json`, valid for fifteen minutes.
+
+    ExportSchedule:
+      type: object
+      required:
+        - id
+        - dataset
+        - format
+        - mode
+        - cadence
+        - hour_utc
+        - filters
+        - enabled
+        - next_run_at
+        - created_at
+        - updated_at
+      properties:
+        id: { type: string, example: es_T4nV8s }
+        dataset: { type: string }
+        format: { type: string, enum: [ndjson, parquet] }
+        mode: { type: string, enum: [full, incremental] }
+        cadence: { type: string, enum: [hourly, daily, weekly, monthly] }
+        hour_utc: { type: integer, minimum: 0, maximum: 23 }
+        weekday: { type: integer, nullable: true, minimum: 1, maximum: 7 }
+        day_of_month: { type: integer, nullable: true, minimum: 1, maximum: 28 }
+        filters:
+          type: object
+          properties:
+            league_id: { type: integer, nullable: true }
+            season: { type: string, nullable: true }
+            from: { type: string, format: date, nullable: true }
+            to: { type: string, format: date, nullable: true }
+        enabled: { type: boolean }
+        cursor_at: { type: string, format: date-time, nullable: true, description: End of the last successful window. Null means the next run is a full seed. }
+        next_run_at: { type: string, format: date-time }
+        last_run_at: { type: string, format: date-time, nullable: true }
+        last_job_id: { type: string }
+        last_error: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
 
     LiveSnapshot:
       type: object

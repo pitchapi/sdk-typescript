@@ -7,6 +7,7 @@ type S = components["schemas"];
 export type WebhookEndpoint = S["WebhookEndpoint"];
 export type WebhookDelivery = S["WebhookDelivery"];
 export type ExportJob = S["ExportJob"];
+export type ExportSchedule = S["ExportSchedule"];
 export type LiveSnapshot = S["LiveSnapshot"];
 export type LiveClock = S["LiveClock"];
 export type LiveTeam = S["LiveTeam"];
