@@ -326,4 +326,52 @@ describe("webhooks and exports", () => {
     const ready = await m.client.exports.get("ex_T4nV8s");
     expect(ready.download_url).toBe("https://r2/x");
   });
+
+  it("creates, lists, pauses, runs and deletes a scheduled export", async () => {
+    const m = mockWrite(
+      {
+        status: 201,
+        body: {
+          data: {
+            schedule: {
+              id: "es_T4nV8s",
+              dataset: "shots",
+              format: "parquet",
+              mode: "incremental",
+              cadence: "daily",
+              hour_utc: 3,
+              enabled: true,
+              next_run_at: "2026-12-05T03:00:00Z",
+            },
+          },
+        },
+      },
+      { status: 200, body: { data: { schedules: [] } } },
+      { status: 200, body: { data: { schedule: { id: "es_T4nV8s", enabled: false } } } },
+      { status: 202, body: { data: { job: { id: "ex_Q1pR6z", status: "queued" } } } },
+      { status: 204 },
+    );
+
+    const created = await m.client.exports.createSchedule({
+      dataset: "shots",
+      format: "parquet",
+      cadence: "daily",
+      hour_utc: 3,
+      mode: "incremental",
+    });
+    expect(created.schedule.id).toBe("es_T4nV8s");
+    expect(JSON.parse(m.calls[0]!.body!)).toMatchObject({ cadence: "daily", hour_utc: 3 });
+
+    await m.client.exports.schedules();
+    await m.client.exports.updateSchedule("es_T4nV8s", { enabled: false });
+    expect(JSON.parse(m.calls[2]!.body!)).toEqual({ enabled: false });
+    expect(m.calls[2]!.method).toBe("PATCH");
+
+    const run = await m.client.exports.runSchedule("es_T4nV8s");
+    expect(run.job.status).toBe("queued");
+    expect(m.calls[3]!.url.pathname).toBe("/v1/exports/schedules/es_T4nV8s/run");
+
+    await expect(m.client.exports.deleteSchedule("es_T4nV8s")).resolves.toBeUndefined();
+    expect(m.calls[4]!.method).toBe("DELETE");
+  });
 });

@@ -290,7 +290,9 @@ export class WebhooksResource extends Resource {
   create(
     input: {
       url: string;
-      events: ReadonlyArray<"match.finished" | "match.lineups" | "match.status">;
+      events: ReadonlyArray<
+        "match.finished" | "match.lineups" | "match.status" | "export.completed"
+      >;
       description?: string;
     },
     opts?: RequestOptions,
@@ -363,6 +365,9 @@ export class ExportsResource extends Resource {
     input: {
       dataset: string;
       format?: "ndjson" | "parquet";
+      mode?: "full" | "incremental";
+      /** Required for an incremental job; the start of the change window. */
+      since?: string;
       league?: string;
       season?: string;
       from?: string;
@@ -373,7 +378,7 @@ export class ExportsResource extends Resource {
     return this.t.post("/exports", input, undefined, opts?.signal);
   }
 
-  /** One job, with a signed download URL once it is ready. */
+  /** One job, with signed download and manifest URLs once it is ready. */
   get(id: string, opts?: RequestOptions): Promise<Data<"getExport">> {
     return this.request(`/exports/${seg(id)}`, opts);
   }
@@ -381,6 +386,55 @@ export class ExportsResource extends Resource {
   /** Remove the job and the stored file. */
   delete(id: string, opts?: RequestOptions): Promise<void> {
     return this.t.delete(`/exports/${seg(id)}`, opts?.signal);
+  }
+
+  /** The account's recurring export schedules. */
+  schedules(opts?: RequestOptions): Promise<Data<"listExportSchedules">> {
+    return this.request("/exports/schedules", opts);
+  }
+
+  /**
+   * Create a recurring export. Up to five per account; times are UTC.
+   * Incremental schedules seed with a full export, then send what changed.
+   */
+  createSchedule(
+    input: {
+      dataset: string;
+      format?: "ndjson" | "parquet";
+      mode?: "full" | "incremental";
+      cadence: "hourly" | "daily" | "weekly" | "monthly";
+      hour_utc: number;
+      /** ISO Monday=1. Required for `weekly`. */
+      weekday?: number;
+      /** 1–28. Required for `monthly`. */
+      day_of_month?: number;
+      league?: string;
+      season?: string;
+      from?: string;
+      to?: string;
+    },
+    opts?: RequestOptions,
+  ): Promise<Data<"createExportSchedule">> {
+    return this.t.post("/exports/schedules", input, undefined, opts?.signal);
+  }
+
+  /** Pause or resume a schedule. Resuming recomputes the next slot. */
+  updateSchedule(
+    id: string,
+    input: { enabled: boolean },
+    opts?: RequestOptions,
+  ): Promise<Data<"updateExportSchedule">> {
+    return this.t.patch(`/exports/schedules/${seg(id)}`, input, undefined, opts?.signal);
+  }
+
+  /** Delete a schedule. Jobs it already produced stay until they expire. */
+  deleteSchedule(id: string, opts?: RequestOptions): Promise<void> {
+    return this.t.delete(`/exports/schedules/${seg(id)}`, opts?.signal);
+  }
+
+  /** Queue one job from a schedule now, without moving its next slot. */
+  runSchedule(id: string, opts?: RequestOptions): Promise<Data<"runExportSchedule">> {
+    return this.t.post(`/exports/schedules/${seg(id)}/run`, {}, undefined, opts?.signal);
   }
 }
 

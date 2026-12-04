@@ -58,24 +58,36 @@ ship it in browser code.
 | `client.teams` | `get` |
 | `client.players` | `get` |
 | `client.webhooks` | `eventTypes`, `list`, `create`, `get`, `update`, `delete`, `rotateSecret`, `deliveries`, `redeliver` |
-| `client.exports` | `datasets`, `list`, `create`, `get`, `delete` |
+| `client.exports` | `datasets`, `list`, `create`, `get`, `delete`, `schedules`, `createSchedule`, `updateSchedule`, `deleteSchedule`, `runSchedule` |
 
 Webhooks are included in Pro and Data; bulk exports are part of the Data plan.
 
 ```ts
 // Pro: receive a signed POST when a match finishes.
-const endpoint = await client.webhooks.create("https://example.com/hook", [
-  "match.finished",
-]);
+const endpoint = await client.webhooks.create({
+  url: "https://example.com/hook",
+  events: ["match.finished"],
+});
 // `endpoint.secret` is shown once — it is what signs every delivery.
 
-// Data: queue an export and poll it.
-const { job } = await client.exports.create("shots", {
+// Data: queue a one-off export and poll it.
+const { job } = await client.exports.create({
+  dataset: "shots",
   format: "parquet",
   season: "2025/2026",
 });
 const ready = await client.exports.get(job.id);
-console.log(ready.status, ready.download_url);
+console.log(ready.status, ready.download_url, ready.manifest_url);
+
+// Data: keep a warehouse current. The first run seeds, later runs send changes.
+const { schedule } = await client.exports.createSchedule({
+  dataset: "shots",
+  format: "parquet",
+  mode: "incremental",
+  cadence: "daily",
+  hour_utc: 3,
+});
+console.log(schedule.next_run_at);
 ```
 
 Every method takes an optional last argument `{ signal }` to abort it. Every
