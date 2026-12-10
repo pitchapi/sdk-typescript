@@ -10,8 +10,8 @@ info:
 
     Every response is wrapped in an envelope: successful responses carry a
     `data` object, errors carry an `error` object with a stable `code`. All IDs
-    are opaque Feistel-encrypted strings (e.g. `m_4DP2fy`); no internal database
-    IDs are exposed.
+    are opaque, stable strings (e.g. `m_4DP2fy`); no internal database IDs are
+    exposed.
   contact:
     name: PitchAPI
     url: https://pitchapi.dev
